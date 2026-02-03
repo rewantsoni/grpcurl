@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -313,6 +314,9 @@ func (d *timingData) Done() {
 }
 
 func main() {
+	// Remove timestamp from log output
+	log.SetFlags(0)
+
 	flags.Usage = usage
 	flags.Parse(os.Args[1:])
 	if *help {
@@ -474,14 +478,17 @@ func main() {
 		ctx, cancel := context.WithTimeout(ctx, dialTime)
 		defer cancel()
 		var opts []grpc.DialOption
+		log.Printf("[grpcurl-cmd] Building DialOptions...")
 		if *keepaliveTime > 0 {
 			timeout := floatSecondsToDuration(*keepaliveTime)
+			log.Printf("[grpcurl-cmd] Adding: grpc.WithKeepaliveParams(Time: %v, Timeout: %v)", timeout, timeout)
 			opts = append(opts, grpc.WithKeepaliveParams(keepalive.ClientParameters{
 				Time:    timeout,
 				Timeout: timeout,
 			}))
 		}
 		if *maxMsgSz > 0 {
+			log.Printf("[grpcurl-cmd] Adding: grpc.WithDefaultCallOptions(MaxCallRecvMsgSize: %d)", *maxMsgSz)
 			opts = append(opts, grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(*maxMsgSz)))
 		}
 		if isUnixSocket != nil && isUnixSocket() && !strings.HasPrefix(target, "unix://") {
@@ -506,6 +513,7 @@ func main() {
 			}
 			creds = alts.NewClientCreds(clientOptions)
 		} else if usetls {
+			log.Printf("[grpcurl-cmd] Mode: TLS")
 			tlsTiming := dialTiming.Child("TLS Setup")
 			defer tlsTiming.Done()
 
@@ -513,6 +521,7 @@ func main() {
 			if err != nil {
 				fail(err, "Failed to create TLS config")
 			}
+			log.Printf("[grpcurl-cmd] TLS Config created: %v", tlsConf)
 
 			sslKeylogFile := os.Getenv("SSLKEYLOGFILE")
 			if sslKeylogFile != "" {
@@ -524,6 +533,7 @@ func main() {
 			}
 
 			creds = credentials.NewTLS(tlsConf)
+			log.Printf("[grpcurl-cmd] TransportCredentials created from TLS config %v", creds.Info())
 
 			// can use either -servername or -authority; but not both
 			if *serverName != "" && *authority != "" {
@@ -539,6 +549,7 @@ func main() {
 			}
 
 			if overrideName != "" {
+				log.Printf("[grpcurl-cmd] Adding: grpc.WithAuthority(%q)", overrideName)
 				opts = append(opts, grpc.WithAuthority(overrideName))
 			}
 			tlsTiming.Done()
@@ -553,7 +564,11 @@ func main() {
 		if *userAgent != "" {
 			grpcurlUA = *userAgent + " " + grpcurlUA
 		}
+		log.Printf("[grpcurl-cmd] Adding: grpc.WithUserAgent(%q)", grpcurlUA)
 		opts = append(opts, grpc.WithUserAgent(grpcurlUA))
+
+		log.Printf("[grpcurl-cmd] Total DialOptions passed to BlockingDial: %d", len(opts))
+		log.Printf("[grpcurl-cmd] Calling grpcurl.BlockingDial")
 
 		blockingDialTiming := dialTiming.Child("BlockingDial")
 		defer blockingDialTiming.Done()

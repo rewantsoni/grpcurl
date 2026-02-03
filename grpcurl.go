@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"regexp"
@@ -679,13 +680,24 @@ func BlockingDial(ctx context.Context, network, address string, creds credential
 	// know when we're done. So we run it in a goroutine and then use result
 	// channel to either get the connection or fail-fast.
 	go func() {
+		// Log the address and connection info
+		log.Printf("[grpcurl] DialContext - Address: %s", address)
+		log.Printf("[grpcurl] DialContext - Network: %s", network)
+		log.Printf("[grpcurl] DialContext - TransportCredentials Info: %v", creds.Info())
+
 		// We put grpc.FailOnNonTempDialError *before* the explicitly provided
 		// options so that it could be overridden.
+		log.Printf("[grpcurl] DialContext - Adding: grpc.FailOnNonTempDialError(true)")
 		opts = append([]grpc.DialOption{grpc.FailOnNonTempDialError(true)}, opts...)
+
 		// But we don't want caller to be able to override these two, so we put
 		// them *after* the explicitly provided options.
+		log.Printf("[grpcurl] DialContext - Adding: grpc.WithBlock()")
+		log.Printf("[grpcurl] DialContext - Adding: grpc.WithTransportCredentials(creds): %s", creds.Info())
 		opts = append(opts, grpc.WithBlock(), grpc.WithTransportCredentials(creds))
 
+		log.Printf("[grpcurl] DialContext - Total DialOptions count: %d", len(opts))
+		log.Printf("[grpcurl] DialContext - Calling grpc.DialContext now...")
 		conn, err := grpc.DialContext(ctx, address, opts...)
 		var res interface{}
 		if err != nil {
